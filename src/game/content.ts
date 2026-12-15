@@ -1,5 +1,8 @@
 import { EXTRA_LEVELS } from "./extra-levels";
+import { DIV_LEVELS } from "./level-div";
+import { HB_LEVELS } from "./level-hb";
 import { gradeJuice, gradeMarble, gradeRain } from "./logic";
+import { S1_DAYS, S2_DAYS, S3_DAYS } from "./sim-days-10";
 import type { BuddyId, ChapterId, Level } from "./types";
 
 export const BUDDIES: Array<{
@@ -66,6 +69,9 @@ export const CHAPTERS: Array<{
   title: string;
   subtitle: string;
   unlockHint?: string;
+  /** 不用等前一章，隨時都能玩（季節特別關）。 */
+  alwaysOpen?: boolean;
+  seasonal?: boolean;
 }> = [
   { id: "k", index: "01", title: "K棒認識", subtitle: "一天的價錢故事" },
   {
@@ -102,6 +108,21 @@ export const CHAPTERS: Array<{
     title: "分散投資",
     subtitle: "蛋不要放同一個籃子",
     unlockHint: "離開方法小考答對六成以上，這一章才會打開。",
+  },
+  {
+    id: "div",
+    index: "07",
+    title: "股利",
+    subtitle: "公司分給股東的錢",
+    unlockHint: "分散投資這章都走過一次以後，股利這章才會打開。",
+  },
+  {
+    id: "hb",
+    index: "過年特別關",
+    title: "過年紅包",
+    subtitle: "紅包錢怎麼存、怎麼花",
+    alwaysOpen: true,
+    seasonal: true,
   },
 ];
 
@@ -771,44 +792,7 @@ export const LEVELS: Level[] = [
       "這裡的錢是假的，不是叫你真的去買。",
     ],
     grade: gradeJuice,
-    days: [
-      {
-        candle: { o: 10, h: 12.2, l: 9.5, c: 11 },
-        volume: 55,
-        coach: "第一天。先看顏色，再看柱子高不高。",
-        lesson: "紅 K，量中等。上漲剛開始，還不算爆量。",
-      },
-      {
-        candle: { o: 11.1, h: 13.2, l: 10.8, c: 12.6 },
-        volume: 82,
-        coach: "第二天，人變多了。",
-        lesson: "又是紅 K，柱子更高。價漲量增，認同的人變多。",
-      },
-      {
-        candle: { o: 12.5, h: 12.8, l: 11, c: 11.4 },
-        volume: 34,
-        coach: "第三天轉綠了。先別慌，看柱子。",
-        lesson: "綠 K，但量縮小。很多時候這是上漲中的休息，不是很多人急著賣。",
-      },
-      {
-        candle: { o: 11.5, h: 13.6, l: 11.2, c: 13.1 },
-        volume: 78,
-        coach: "第四天。",
-        lesson: "紅 K 配上比較高的量，上漲又熱鬧起來。",
-      },
-      {
-        candle: { o: 13, h: 15, l: 12.7, c: 14.4 },
-        volume: 88,
-        coach: "第五天走到比較高的地方。",
-        lesson: "還是價漲量增。價錢已經比第一天高一截了。",
-      },
-      {
-        candle: { o: 14.3, h: 14.6, l: 13.3, c: 13.7 },
-        volume: 48,
-        coach: "最後一天，小小休息。",
-        lesson: "小綠 K，量普通。上漲後歇一口氣，不代表故事一定結束，但這次練習到這裡。",
-      },
-    ],
+    days: S1_DAYS,
   },
   {
     id: "s2",
@@ -824,44 +808,7 @@ export const LEVELS: Level[] = [
       "跌到一半就急著買，常常還會再跌。",
     ],
     grade: gradeRain,
-    days: [
-      {
-        candle: { o: 20, h: 20.4, l: 17.6, c: 18.2 },
-        volume: 80,
-        coach: "開場就是一根比較大的綠 K。",
-        lesson: "價跌量增。第一天就有不少人在賣。",
-      },
-      {
-        candle: { o: 18.1, h: 18.3, l: 16, c: 16.4 },
-        volume: 84,
-        coach: "第二天還在跌，柱子仍然高。",
-        lesson: "連續價跌量增。跌到一半就急著買，常常還會再跌。",
-      },
-      {
-        candle: { o: 16.3, h: 16.6, l: 14.5, c: 14.9 },
-        volume: 76,
-        coach: "第三天。",
-        lesson: "還是綠的，量也沒有縮小。想賣的人還沒有變少。",
-      },
-      {
-        candle: { o: 14.8, h: 15.2, l: 13.4, c: 13.8 },
-        volume: 70,
-        coach: "第四天依然往下。",
-        lesson: "方向沒有轉成紅 K。先看看，仍然是一種做法。",
-      },
-      {
-        candle: { o: 13.7, h: 14, l: 12.8, c: 13.1 },
-        volume: 60,
-        coach: "第五天跌勢慢了一點。",
-        lesson: "還是綠 K。量比前幾天小一點，但還沒有變成上漲。",
-      },
-      {
-        candle: { o: 13, h: 13.3, l: 12.2, c: 12.6 },
-        volume: 48,
-        coach: "最後一天。",
-        lesson: "六天都收在開盤下面。這次的功課是：不買，也可以是正確答案。",
-      },
-    ],
+    days: S2_DAYS,
   },
   {
     id: "s3",
@@ -878,46 +825,11 @@ export const LEVELS: Level[] = [
       "這次不扣手續費，但忙不一定有用。",
     ],
     grade: gradeMarble,
-    days: [
-      {
-        candle: { o: 16, h: 16.8, l: 15.6, c: 16.3 },
-        volume: 40,
-        coach: "第一天只是小紅 K，量不高。",
-        lesson: "有漲一點點，但看不出明確的方向。",
-      },
-      {
-        candle: { o: 16.3, h: 17.2, l: 16.1, c: 16.9 },
-        volume: 44,
-        coach: "第二天又高了一點點。",
-        lesson: "還在原來的附近晃，柱子也不高。",
-      },
-      {
-        candle: { o: 16.8, h: 16.9, l: 15.4, c: 15.7 },
-        volume: 50,
-        coach: "第三天掉回去了。",
-        lesson: "綠 K 把前兩天漲的又跌回去。這就是橫盤。",
-      },
-      {
-        candle: { o: 15.8, h: 16.8, l: 15.5, c: 16.5 },
-        volume: 42,
-        coach: "第四天又彈上來。",
-        lesson: "紅 K，可是沒有突破一個明顯的新高很多。彈珠彈回來了。",
-      },
-      {
-        candle: { o: 16.4, h: 16.6, l: 15.5, c: 15.8 },
-        volume: 38,
-        coach: "第五天再縮回去。",
-        lesson: "量還是普普通通。沒有價漲量增，也沒有很多人急著賣掉的大量。",
-      },
-      {
-        candle: { o: 15.9, h: 16.5, l: 15.6, c: 16.2 },
-        volume: 36,
-        coach: "最後一天，幾乎回到起點附近。",
-        lesson: "六天忙完，價錢還在 16 元左右。少動，通常比較不白忙。",
-      },
-    ],
+    days: S3_DAYS,
   },
   ...EXTRA_LEVELS,
+  ...DIV_LEVELS,
+  ...HB_LEVELS,
 ];
 
 export function levelsIn(chapter: ChapterId) {

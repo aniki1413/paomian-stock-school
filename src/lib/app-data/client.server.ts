@@ -278,7 +278,9 @@ function tokenIdentityKey(token: string): string {
             .digest("base64url");
         }
       }
-    } catch {}
+    } catch {
+      // 不是可解析的 JWT：改用整個 token 的雜湊。
+    }
   }
   return createHash("sha256").update(token).digest("base64url");
 }

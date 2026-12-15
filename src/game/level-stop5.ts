@@ -1,4 +1,5 @@
 import { gradeStickerStall } from "./logic";
+import { STOP5_DAYS } from "./sim-days-10";
 import type { Level } from "./types";
 
 export const LEVEL_STOP5: Level = {
@@ -8,7 +9,7 @@ export const LEVEL_STOP5: Level = {
   blurb: "說好就照著做",
   notes: [
     "停利 12 元：可以先賣一部分，或全部賣掉。",
-    "第四天收盤就跌破 8.5，還拿著就全部離開。",
+    "第六天收盤就跌破 8.5，還拿著就全部離開。",
     "跌破以後還加碼或一直抱著，會比停損虧得更多。"
   ],
   stock: "里幹事貼紙小攤",
@@ -29,73 +30,6 @@ export const LEVEL_STOP5: Level = {
     }
   ],
   simKind: "single",
-  days: [
-    {
-      candle: {
-        o: 9.6,
-        h: 10.5,
-        l: 9.4,
-        c: 10.0
-      },
-      volume: 48,
-      coach: "第一天。小紅 K，量普通。如果要練習買一點，先記住：停損 8.5，停利 12。",
-      lesson: "上路了。收盤 10 元，離停利和停損都還有一段。買一點或先看看都可以，等一下要照規則走。"
-    },
-    {
-      candle: {
-        o: 10.1,
-        h: 11.6,
-        l: 9.9,
-        c: 11.2
-      },
-      volume: 70,
-      coach: "第二天往上了，但還沒到 12。",
-      lesson: "紅 K，量也變高。收盤 11.2，還沒有碰到停利。先抱著看看也可以。"
-    },
-    {
-      candle: {
-        o: 11.0,
-        h: 12.6,
-        l: 10.8,
-        c: 12.2
-      },
-      volume: 88,
-      coach: "第三天收盤 12.2，過了停利 12。",
-      lesson: "說好的甜甜價到了。可以先賣掉一部分，或按「全部賣掉」把假錢收回撲滿。"
-    },
-    {
-      candle: {
-        o: 12.0,
-        h: 12.1,
-        l: 8.1,
-        c: 8.4
-      },
-      volume: 96,
-      coach: "第四天收盤 8.4，已經跌破停損 8.5。",
-      lesson: "大綠 K，量也高。還拿著的話，按「全部賣掉／照停損離開」。不要在跌破以後加碼。小虧比大虧好。"
-    },
-    {
-      candle: {
-        o: 8.3,
-        h: 8.6,
-        l: 6.9,
-        c: 7.2
-      },
-      volume: 78,
-      coach: "第五天繼續往下，收盤 7.2。",
-      lesson: "停損已經過了。還抱著，或這時才買，會比第四天離開虧得更多。"
-    },
-    {
-      candle: {
-        o: 7.1,
-        h: 7.3,
-        l: 5.8,
-        c: 6.1
-      },
-      volume: 84,
-      coach: "最後一天收到 6.1，比停損又低一截。",
-      lesson: "一路拿到這裡，傷比在 8.5 離開更大。這次練習到這裡，仍是假錢。"
-    }
-  ],
+  days: STOP5_DAYS,
   grade: gradeStickerStall
 }
