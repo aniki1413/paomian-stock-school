@@ -276,11 +276,11 @@ export const HB_LEVELS: Level[] = [
         speech: "想要還是需要？",
         prompt: "下面哪一個是「想要」？",
         choices: [
-          { id: "a", label: "第三個一樣的鉛筆盒", correct: true },
+          { id: "a", label: "買第三個一樣的鉛筆盒", correct: true },
           { id: "b", label: "破掉的雨傘要換新的" },
           { id: "c", label: "漏水的水壺要換新的" },
         ],
-        explain: "雨傘破了、水壺漏水，沒有會不方便，是需要。第三個一樣的鉛筆盒是想要。",
+        explain: "雨傘破了、水壺漏水，沒有會不方便，是需要。買第三個一樣的鉛筆盒是想要。",
       },
       {
         kind: "quiz",
