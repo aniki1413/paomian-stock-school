@@ -41,9 +41,11 @@ function passedGate(level: Level, stars: number) {
 
 export function chapterOpen(save: SaveV1, id: ChapterId) {
   const index = CHAPTERS.findIndex((chapter) => chapter.id === id);
-  if (index <= 0) return true;
-  const prev = CHAPTERS[index - 1].id;
-  return levelsIn(prev).every((level) => passedGate(level, save.levels[level.id]?.stars ?? 0));
+  if (index <= 0 || CHAPTERS[index].alwaysOpen) return true;
+  // 季節特別關不擋後面的章節，往前找最近一個主線章節。
+  const prev = CHAPTERS.slice(0, index).reverse().find((chapter) => !chapter.alwaysOpen);
+  if (!prev) return true;
+  return levelsIn(prev.id).every((level) => passedGate(level, save.levels[level.id]?.stars ?? 0));
 }
 
 export function levelOpen(save: SaveV1, level: Level) {

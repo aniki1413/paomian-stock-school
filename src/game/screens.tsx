@@ -1,19 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { ArrowLeft, Lock, RotateCcw, Star, Volume2, VolumeX } from "lucide-react";
-import { MarketChart } from "./charts";
-import { BUDDIES, CHAPTERS, LEVELS, levelById, levelsIn, nextLevelId } from "./content";
-import {
-  START_CASH,
-  equity,
-  quizPoints,
-  starsForQuiz,
-  trade,
-  yuan,
-  type Portfolio,
-} from "./logic";
-import { chapterOpen, levelOpen, missesOf, sumPoints, sumStars } from "./save";
-import { playTone, unlockAudio } from "./sfx";
-import type { BuddyId, Level, MultiSimLevel, QuizChoice, QuizLevel, QuizStep, SaveV1, SingleSimLevel, Step } from "./types";
+import { useState } from "react";
+import { ArrowLeft, Lock, Star, Volume2, VolumeX } from "lucide-react";
+import { BUDDIES, CHAPTERS, levelsIn } from "./content";
+import type { ReasonEntry } from "./reasons";
+import { chapterOpen, levelOpen, sumPoints, sumStars } from "./save";
+import { newYearSeason } from "./season";
+import { MAX_STARS, playableMisses } from "./review";
+import type { BuddyId, SaveV1 } from "./types";
 
 
 export type Headline = "過關" | "再練一次" | "再試試看";
@@ -28,6 +20,10 @@ export type AttemptResult = {
   total?: number;
   pnl?: number;
   wrongSteps: number[];
+  /** 模擬交易的交易理由筆記。 */
+  journal?: ReasonEntry[];
+  /** 紅包分配：一年後可能的樣子。 */
+  outlook?: string[];
 };
 
 export type Screen =
@@ -36,32 +32,6 @@ export type Screen =
   | { name: "level"; id: string; attempt: number }
   | { name: "review"; attempt: number }
   | ({ name: "result"; id: string } & AttemptResult);
-
-export const MAX_STARS = LEVELS.length * 3;
-
-export function playableMisses(save: SaveV1) {
-  return missesOf(save).filter((miss) => {
-    const level = LEVELS.find((item) => item.id === miss.levelId);
-    const step = level && "steps" in level ? level.steps[miss.step] : undefined;
-    return step?.kind === "quiz";
-  });
-}
-
-export function reviewLevel(save: SaveV1): QuizLevel {
-  const steps = playableMisses(save).map((miss) => {
-    const level = LEVELS.find((item) => item.id === miss.levelId) as QuizLevel;
-    return level.steps[miss.step] as QuizStep;
-  });
-  return {
-    id: "review",
-    chapter: "k",
-    title: "錯題複習",
-    blurb: "把答錯的再看一次",
-    notes: ["答對的題目會從錯題裡拿掉。", "答錯的會留著，可以再練。", "錯題複習不另外加學分。"],
-    steps,
-  };
-}
-
 
 export function MapScreen({
   save,
@@ -82,6 +52,8 @@ export function MapScreen({
 }) {
   const [armReset, setArmReset] = useState(false);
   const buddy = BUDDIES.find((item) => item.id === save.buddy) ?? BUDDIES[0];
+  const season = newYearSeason(new Date());
+  const festive = levelsIn("hb").find((level) => !(save.levels[level.id]?.stars ?? 0)) ?? levelsIn("hb")[0];
   return (
     <section className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 py-5">
       <header className="flex items-center gap-2">
@@ -130,6 +102,23 @@ export function MapScreen({
         })}
       </div>
 
+      {season.active && festive ? (
+        <div className="sticker flex items-center gap-3 border-maroon bg-rose/40 p-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-black tracking-[0.18em] text-maroon">過年特別關</p>
+            <p className="text-lg font-black leading-snug">
+              {season.daysToNewYear !== null && season.daysToNewYear > 0
+                ? `再 ${season.daysToNewYear} 天就過年了！紅包要怎麼分？`
+                : "新年快樂！紅包要怎麼分？"}
+            </p>
+            <p className="text-sm font-bold text-muted">過年以後也一直都能玩，不用急。</p>
+          </div>
+          <button className="btn-main shrink-0" onClick={() => onPlay(festive.id)}>
+            去看看
+          </button>
+        </div>
+      ) : null}
+
       {CHAPTERS.map((chapter) => {
         const open = chapterOpen(save, chapter.id);
         const levels = levelsIn(chapter.id);
@@ -139,7 +128,7 @@ export function MapScreen({
             <div className="flex items-baseline justify-between gap-3">
               <div>
                 <p className="text-xs font-black tracking-[0.18em] text-maroon">
-                  {chapter.index} {open ? "" : "尚未解鎖"}
+                  {chapter.index} {open ? (chapter.seasonal ? "· 隨時都能玩" : "") : "尚未解鎖"}
                 </p>
                 <h3 className="text-2xl font-black">{chapter.title}</h3>
                 <p className="text-sm font-medium text-muted">{chapter.subtitle}</p>

@@ -6,13 +6,8 @@ import { playTone, unlockAudio } from "./sfx";
 import { offerSponsor } from "./sponsor";
 import { SponsorGate } from "./SponsorGate";
 import { LevelScreen, ResultScreen } from "./level-play";
-import {
-  MAX_STARS,
-  MapScreen,
-  playableMisses,
-  reviewLevel,
-  type Screen,
-} from "./screens";
+import { MapScreen, type Screen } from "./screens";
+import { MAX_STARS, playableMisses, reviewLevel } from "./review";
 import type { SaveV1 } from "./types";
 
 export function Game() {
@@ -154,6 +149,9 @@ function Title({ save, onStart }: { save: SaveV1; onStart: () => void }) {
       <div className="flex items-end justify-center bg-bg md:min-h-dvh">
         <img
           src="/family.jpg"
+          width={1200}
+          height={444}
+          fetchPriority="high"
           alt="泡麵、邪仔、里長伯、里幹事、OHRU、I-DEE、I-Goose"
           className="h-auto w-full object-contain md:h-full md:max-h-dvh"
         />
@@ -170,7 +168,7 @@ function Title({ save, onStart }: { save: SaveV1; onStart: () => void }) {
             小學堂
           </h1>
           <p className="mt-7 max-w-sm text-lg font-bold leading-snug">
-            給初學者與小朋友的闖關課：先認識 K 棒和成交量，再用假錢練習模擬、均線、停損停利和分散投資。
+            給初學者與小朋友的闖關課：先認識 K 棒和成交量，再用假錢練習模擬、均線、停損停利、分散投資和股利。過年還有紅包特別關。
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button className="btn-main" onClick={onStart}>

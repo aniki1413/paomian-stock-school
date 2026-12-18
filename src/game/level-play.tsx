@@ -2,19 +2,29 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { ArrowLeft, RotateCcw, Star } from "lucide-react";
 import { MarketChart } from "./charts";
 import { CHAPTERS, levelById, nextLevelId } from "./content";
+import { START_CASH, equity, quizPoints, redEnvelopeGoals, redEnvelopeYear, starsForQuiz, yuan } from "./logic";
+import { arrangeQuiz } from "./quiz-order";
+import { REASON_LABEL, arrangeReasons, reasonOptions, type ReasonId } from "./reasons";
 import {
-  START_CASH,
-  equity,
-  quizPoints,
-  starsForQuiz,
-  trade,
-  yuan,
-  type Portfolio,
-} from "./logic";
+  chartWindow,
+  multiAct,
+  multiEndDay,
+  multiFinish,
+  multiStart,
+  multiWorth,
+  singleAct,
+  singleEnterDay,
+  singleFinish,
+  singleStart,
+  type MultiState,
+  type SimAction,
+  type SingleState,
+} from "./sim-engine";
 import { levelOpen, sumPoints } from "./save";
 import { playTone, unlockAudio } from "./sfx";
 import type { AttemptResult, Headline, Screen } from "./screens";
-import type { Level, MultiSimLevel, QuizChoice, QuizLevel, QuizStep, SaveV1, SingleSimLevel, Step } from "./types";
+import type { ReasonEntry } from "./reasons";
+import type { BudgetLevel, Level, MultiSimLevel, QuizLevel, SaveV1, SingleSimLevel, Step } from "./types";
 
 function starHelp(total: number) {
   const two = Math.ceil(total * 0.6);
@@ -83,6 +93,8 @@ export function LevelScreen({
         ) : (
           <SimRunner level={level} buddyName={buddyName} buddyImg={buddyImg} muted={muted} onDone={onDone} />
         )
+      ) : "budget" in level ? (
+        <BudgetRunner level={level} buddyName={buddyName} buddyImg={buddyImg} muted={muted} onDone={onDone} />
       ) : (
         <QuizRunner level={level} buddyName={buddyName} buddyImg={buddyImg} muted={muted} onDone={onDone} />
       )}
@@ -90,21 +102,10 @@ export function LevelScreen({
   );
 }
 
-function shuffleChoices(choices: QuizChoice[]) {
-  const next = [...choices];
-  for (let i = next.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const swap = next[i];
-    next[i] = next[j];
-    next[j] = swap;
-  }
-  return next;
-}
-
 function Speech({ name, img, text }: { name: string; img: string; text: string }) {
   return (
     <div className="flex items-end gap-2 overflow-visible">
-      <img src={img} alt="" className="h-24 w-[4.5rem] shrink-0 object-contain object-bottom" />
+      <img src={img} alt="" key={text} className="talk h-24 w-[4.5rem] shrink-0 object-contain object-bottom" />
       <div className="sticker rounded-bl-md px-3 py-2">
         <p className="text-sm font-black text-maroon">{name}</p>
         <p className="text-base font-bold leading-snug">{text}</p>
@@ -160,15 +161,13 @@ function QuizRunner({
   const [flags, setFlags] = useState<boolean[]>([]);
   const [combo, setCombo] = useState(0);
   const [shake, setShake] = useState(false);
-  const [choiceIds, setChoiceIds] = useState<string[] | null>(null);
+  const [order, setOrder] = useState<Record<number, string[]> | null>(null);
   const step = level.steps[index];
   useLayoutEffect(() => {
-    if (step?.kind !== "quiz") {
-      setChoiceIds(null);
-      return;
-    }
-    setChoiceIds(shuffleChoices(step.choices).map((choice) => choice.id));
-  }, [step]);
+    // 整關一起排：正解位置打散，同一個位置不會連續超過 2 題。
+    setOrder(arrangeQuiz(level.steps, Math.random));
+  }, [level]);
+  const choiceIds = order?.[index] ?? null;
   const choices =
     step?.kind === "quiz" && choiceIds
       ? choiceIds.flatMap((id) => {
@@ -298,6 +297,47 @@ function QuizRunner({
   );
 }
 
+function ReasonPicker({
+  action,
+  options,
+  seed,
+  onPick,
+  onCancel,
+}: {
+  action: "buy" | "sell" | "sellAll";
+  options: ReasonId[];
+  seed: number;
+  onPick: (id: ReasonId) => void;
+  onCancel: () => void;
+}) {
+  const list = useMemo(() => arrangeReasons(options, seed), [options, seed]);
+  return (
+    <div className="sticker mt-3 p-4">
+      <p className="text-lg font-black leading-snug">{action === "buy" ? "為什麼要買？" : "為什麼要賣？"}</p>
+      <p className="mt-1 text-base font-bold leading-snug text-muted">選一個最像你的理由。結算時，會對照當天的圖一起回顧。</p>
+      <div className="mt-3 grid gap-2">
+        {list.map((id, index) => (
+          <button key={id} className="choice text-base" onClick={() => onPick(id)}>
+            <span className="mr-2 font-black">{index + 1}</span>
+            {REASON_LABEL[id]}
+          </button>
+        ))}
+        <button className="btn-ghost" onClick={onCancel}>
+          先不要，回去再想想
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StatusNote({ text }: { text: string }) {
+  return (
+    <p className="sticker mt-3 px-4 py-3 text-base font-bold leading-snug" role="status">
+      {text}
+    </p>
+  );
+}
+
 function SimRunner({
   level,
   buddyName,
@@ -312,68 +352,69 @@ function SimRunner({
   onDone: (result: AttemptResult) => void;
 }) {
   const [dayIndex, setDayIndex] = useState(0);
-  const [phase, setPhase] = useState<"intro" | "choose" | "review">("intro");
+  const [phase, setPhase] = useState<"intro" | "choose" | "reason" | "review">("intro");
   const [beat, setBeat] = useState(0);
-  const [port, setPort] = useState<Portfolio>({ cash: START_CASH, shares: 0 });
+  const [sim, setSim] = useState<SingleState>(singleStart);
   const [note, setNote] = useState("");
-  const [actions, setActions] = useState<Array<"buy" | "hold" | "sell">>([]);
-  const [buyCount, setBuyCount] = useState(0);
-  const [sellCount, setSellCount] = useState(0);
-  const [minCash, setMinCash] = useState(START_CASH);
-  const [fullExit, setFullExit] = useState<boolean[]>([]);
+  const [dayNote, setDayNote] = useState<string | null>(null);
+  const [pending, setPending] = useState<"buy" | "sell" | "sellAll" | null>(null);
 
   const beats = level.beats?.length ? level.beats : [level.story];
   const history = level.history ?? [];
   const seen = level.days.slice(0, dayIndex + (phase === "intro" ? 0 : 1));
   const day = level.days[dayIndex];
-  const chartCandles = [...history.map((item) => item.candle), ...seen.map((item) => item.candle)];
-  const chartVolumes = [...history.map((item) => item.volume), ...seen.map((item) => item.volume)];
+  const chart = chartWindow([...history, ...seen], history.length ? 20 : level.days.length, history.length > 0);
+  const port = sim.port;
   const mark = seen.length ? equity(port, seen[seen.length - 1].candle.c) : START_CASH;
+  const hasDividend = level.days.some((item) => Boolean(item.dividend));
+  const reasonList = useMemo(
+    () => ({
+      buy: reasonOptions("buy", { hasLines: Boolean(level.lines?.length), hasMa: history.length > 0, hasDividend }),
+      sell: reasonOptions("sell", { hasLines: Boolean(level.lines?.length), hasMa: history.length > 0, hasDividend }),
+    }),
+    [level, history.length, hasDividend],
+  );
 
-  function act(action: "buy" | "hold" | "sell" | "sellAll") {
+  function enter(index: number, from: SingleState) {
+    const entered = singleEnterDay(level, from, index);
+    setSim(entered.state);
+    setDayNote(entered.note);
+  }
+
+  function ask(action: "buy" | "sell" | "sellAll") {
     unlockAudio();
-    const result = trade(port, action, day.candle.c);
-    const didBuy = result.bought > 0;
-    const didSell = result.sold > 0;
-    setPort({ cash: result.cash, shares: result.shares });
-    setMinCash((value) => Math.min(value, result.cash));
-    setFullExit((prev) => [...prev, result.shares === 0]);
-    setNote(result.note);
-    setActions((prev) => [...prev, didBuy ? "buy" : didSell ? "sell" : "hold"]);
-    if (didBuy) setBuyCount((value) => value + 1);
-    if (didSell) setSellCount((value) => value + 1);
-    playTone(didBuy || didSell || action === "hold" ? "ok" : "no", muted);
+    setPending(action);
+    setPhase("reason");
+  }
+
+  function act(action: SimAction, reason?: ReasonId) {
+    unlockAudio();
+    const out = singleAct(level, sim, dayIndex, action, reason);
+    setSim(out.state);
+    setNote(out.note);
+    setPending(null);
+    playTone(out.didTrade || action === "hold" ? "ok" : "no", muted);
     setPhase("review");
   }
 
   function advance() {
     unlockAudio();
     if (dayIndex + 1 >= level.days.length) {
-      const last = level.days[level.days.length - 1].candle.c;
-      const worth = equity(port, last);
-      const pnl = Math.round((worth - START_CASH) * 100) / 100;
-      const grade = level.grade({
-        start: START_CASH,
-        equity: worth,
-        buyCount,
-        sellCount,
-        sharesLeft: port.shares,
-        actions,
-        minCash,
-        cashLeft: port.cash,
-        fullExit,
-      });
+      const done = singleFinish(level, sim);
+      const dividendText = sim.dividendCash > 0 ? ` · 領到股利 ${yuan(sim.dividendCash)} 元` : "";
       onDone({
-        stars: grade.stars,
-        points: grade.stars * 220 + (grade.stars === 3 ? 80 : 0),
-        comment: `${grade.title}。${grade.comment}`,
-        detail: `現金 ${yuan(port.cash)} 元 · 股票 ${port.shares} 份 · 總資產 ${yuan(worth)} 元`,
-        headline: grade.stars === 3 ? "過關" : "再試試看",
-        pnl,
+        stars: done.grade.stars,
+        points: done.grade.stars * 220 + (done.grade.stars === 3 ? 80 : 0),
+        comment: `${done.grade.title}。${done.grade.comment}`,
+        detail: `現金 ${yuan(port.cash)} 元 · 股票 ${port.shares} 份 · 總資產 ${yuan(done.worth)} 元${dividendText}`,
+        headline: done.grade.stars === 3 ? "過關" : "再試試看",
+        pnl: done.pnl,
         wrongSteps: [],
+        journal: sim.journal,
       });
       return;
     }
+    enter(dayIndex + 1, sim);
     setDayIndex((value) => value + 1);
     setPhase("choose");
   }
@@ -384,15 +425,18 @@ function SimRunner({
       setBeat((value) => value + 1);
       return;
     }
+    enter(0, sim);
     setPhase("choose");
   }
+
+  const sellAllLabel = level.lines?.length ? "全部賣掉／照停損離開" : "全部賣掉";
 
   return (
     <div className="pop">
       <Speech
         name={buddyName}
         img={buddyImg}
-        text={phase === "intro" ? beats[Math.min(beat, beats.length - 1)] : phase === "choose" ? day.coach : day.lesson}
+        text={phase === "intro" ? beats[Math.min(beat, beats.length - 1)] : phase === "review" ? day.lesson : day.coach}
       />
       <div className="sticker mt-3 p-4">
         <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -401,15 +445,9 @@ function SimRunner({
             {phase === "intro" ? "開始前" : `第 ${dayIndex + 1} / ${level.days.length} 天`}
           </p>
         </div>
-        {chartCandles.length ? (
+        {chart.candles.length ? (
           <>
-            <MarketChart
-              candles={chartCandles}
-              volumes={chartVolumes}
-              ma5={history.length ? true : undefined}
-              ma20={history.length ? true : undefined}
-              lines={level.lines}
-            />
+            <MarketChart candles={chart.candles} volumes={chart.volumes} ma5={chart.ma5} ma20={chart.ma20} lines={level.lines} />
             {phase === "intro" ? (
               <p className="mt-2 text-center text-base font-bold leading-snug text-muted">
                 前面 {history.length} 天已經走完。接下來還有 {level.days.length} 天。
@@ -447,42 +485,49 @@ function SimRunner({
           </span>
         </p>
       </div>
-      {phase === "review" ? (
-        <p className="sticker mt-3 px-4 py-3 text-base font-bold leading-snug" role="status">
-          {note}
-        </p>
-      ) : null}
+      {dayNote && phase === "choose" ? <StatusNote text={dayNote} /> : null}
+      {phase === "review" ? <StatusNote text={note} /> : null}
       {phase === "intro" ? (
         <button className="btn-main mt-3 w-full" onClick={begin}>
           {beat + 1 < beats.length ? "下一句" : "從第一天開始"}
         </button>
       ) : null}
+      {phase === "reason" && pending ? (
+        <ReasonPicker
+          action={pending}
+          options={pending === "buy" ? reasonList.buy : reasonList.sell}
+          seed={dayIndex + 1}
+          onPick={(id) => act(pending, id)}
+          onCancel={() => {
+            setPending(null);
+            setPhase("choose");
+          }}
+        />
+      ) : null}
       {phase === "choose" ? (
         <div className="mt-3 grid gap-2">
-          <button className="choice" onClick={() => act("buy")}>
+          <button className="choice" onClick={() => ask("buy")} disabled={port.cash < day.candle.c}>
             買一點
             <span className="mt-0.5 block text-base font-medium text-muted">
-              先用一半現金。一半不夠 1 份、但現金夠，就買 1 份
+              {port.cash < day.candle.c ? "現金不夠買 1 份了" : "先用一半現金。一半不夠 1 份、但現金夠，就買 1 份"}
             </span>
           </button>
           <button className="choice" onClick={() => act("hold")}>
             先看看
             <span className="mt-0.5 block text-base font-medium text-muted">今天不買也不賣</span>
           </button>
-          <button className="choice" onClick={() => act("sell")} disabled={port.shares <= 0}>
+          <button className="choice" onClick={() => ask("sell")} disabled={port.shares <= 0}>
             賣掉一些
             <span className="mt-0.5 block text-base font-medium text-muted">
               {port.shares > 0 ? "賣掉大約一半；只剩 1 份就全部賣掉" : "現在沒有股票"}
             </span>
           </button>
-          {level.id === "stop5" ? (
-            <button className="choice" onClick={() => act("sellAll")} disabled={port.shares <= 0}>
-              全部賣掉／照停損離開
-              <span className="mt-0.5 block text-base font-medium text-muted">
-                {port.shares > 0 ? "一次把剩下的全部賣掉" : "現在沒有股票"}
-              </span>
-            </button>
-          ) : null}
+          <button className="choice" onClick={() => ask("sellAll")} disabled={port.shares <= 0}>
+            {sellAllLabel}
+            <span className="mt-0.5 block text-base font-medium text-muted">
+              {port.shares > 0 ? "一次把剩下的全部賣掉" : "現在沒有股票"}
+            </span>
+          </button>
         </div>
       ) : null}
       {phase === "review" ? (
@@ -508,106 +553,63 @@ function MultiSimRunner({
   onDone: (result: AttemptResult) => void;
 }) {
   const [dayIndex, setDayIndex] = useState(0);
-  const [phase, setPhase] = useState<"intro" | "choose" | "review">("intro");
+  const [phase, setPhase] = useState<"intro" | "choose" | "reason" | "review">("intro");
   const [beat, setBeat] = useState(0);
   const [tab, setTab] = useState(0);
-  const [cash, setCash] = useState(START_CASH);
-  const [shares, setShares] = useState<Record<string, number>>({});
+  const [sim, setSim] = useState<MultiState>(multiStart);
   const [note, setNote] = useState("");
-  const [actions, setActions] = useState<Array<"buy" | "hold" | "sell">>([]);
-  const [buyCount, setBuyCount] = useState(0);
-  const [sellCount, setSellCount] = useState(0);
-  const [boughtTypes, setBoughtTypes] = useState<string[]>([]);
-  const [firstBuy, setFirstBuy] = useState<Record<string, number>>({});
-  const [heldBoth, setHeldBoth] = useState(false);
-  const [moved, setMoved] = useState(false);
+  const [pending, setPending] = useState<{ action: "buy" | "sell" | "sellAll"; market: string } | null>(null);
 
   const beats = level.beats?.length ? level.beats : [level.story];
   const seen = level.days.slice(0, dayIndex + (phase === "intro" ? 0 : 1));
   const day = level.days[dayIndex];
-  const changeAt = level.days.findIndex((item) => item.weather.includes("變天"));
+  const mark = seen.length ? multiWorth(level, sim, seen.length - 1) : sim.cash;
+  const shares = sim.shares;
+  const buyReasons = useMemo(() => reasonOptions("buy", { hasLines: false, hasMa: false, hasDividend: false }), []);
+  const sellReasons = useMemo(() => reasonOptions("sell", { hasLines: false, hasMa: false, hasDividend: false }), []);
 
-  function worthAt(days: MultiSimLevel["days"], cashNow: number, sharesNow: Record<string, number>) {
-    const last = days[days.length - 1];
-    if (!last) return cashNow;
-    const total = level.markets.reduce(
-      (sum, market) => sum + (sharesNow[market.id] ?? 0) * last.markets[market.id].candle.c,
-      cashNow,
-    );
-    return Math.round(total * 100) / 100;
+  function ask(action: "buy" | "sell" | "sellAll", market: string) {
+    unlockAudio();
+    setPending({ action, market });
+    setPhase("reason");
   }
 
-  const mark = worthAt(seen, cash, shares);
-
-  function act(action: "buy" | "sell", marketId: string) {
+  function act(action: "buy" | "sell" | "sellAll", market: string, reason: ReasonId) {
     unlockAudio();
-    const market = level.markets.find((item) => item.id === marketId);
-    const price = day.markets[marketId].candle.c;
-    const result = trade({ cash, shares: shares[marketId] ?? 0 }, action, price);
-    const didBuy = result.bought > 0;
-    const didSell = result.sold > 0;
-    setCash(result.cash);
-    setShares((prev) => ({ ...prev, [marketId]: result.shares }));
-    setNote(`${market?.short ?? ""}：${result.note}`);
-    if (didBuy) {
-      setBuyCount((value) => value + 1);
-      setBoughtTypes((prev) => (prev.includes(marketId) ? prev : [...prev, marketId]));
-      setFirstBuy((prev) => (prev[marketId] !== undefined ? prev : { ...prev, [marketId]: dayIndex }));
-      setMoved(true);
-    }
-    if (didSell) {
-      setSellCount((value) => value + 1);
-      setMoved(true);
-    }
-    playTone(didBuy || didSell ? "ok" : "no", muted);
+    const out = multiAct(level, sim, dayIndex, action, market, reason);
+    setSim(out.state);
+    setNote(out.note);
+    setPending(null);
+    setPhase("choose");
+    playTone(out.didTrade ? "ok" : "no", muted);
   }
 
   function endDay() {
     unlockAudio();
-    if (!moved) setNote("今天先這樣，兩個攤都沒有動。");
-    if (changeAt > 0 && dayIndex === changeAt - 1) {
-      const both = level.markets.every((market) => (shares[market.id] ?? 0) > 0);
-      setHeldBoth(both);
-    }
-    setActions((prev) => [...prev, moved ? "buy" : "hold"]);
+    const out = multiEndDay(level, sim, dayIndex);
+    setSim(out.state);
+    if (out.note) setNote(out.note);
     setPhase("review");
   }
 
   function advance() {
     unlockAudio();
     if (dayIndex + 1 >= level.days.length) {
-      const worth = worthAt(level.days, cash, shares);
-      const pnl = Math.round((worth - START_CASH) * 100) / 100;
-      const late = (id: string) => firstBuy[id] !== undefined && changeAt >= 0 && firstBuy[id] >= changeAt;
-      const chasedWeather = Boolean(
-        firstBuy.ice !== undefined && firstBuy.soup !== undefined && !heldBoth && (late("ice") || late("soup")),
-      );
-      const grade = level.grade({
-        start: START_CASH,
-        equity: worth,
-        buyCount,
-        sellCount,
-        sharesLeft: level.markets.reduce((sum, market) => sum + (shares[market.id] ?? 0), 0),
-        actions,
-        boughtTypes,
-        cashLeft: cash,
-        heldBothBeforeChange: heldBoth,
-        chasedWeather,
-      });
+      const done = multiFinish(level, sim);
       const held = level.markets.map((market) => `${market.short} ${shares[market.id] ?? 0} 份`).join(" · ");
       onDone({
-        stars: grade.stars,
-        points: grade.stars * 220 + (grade.stars === 3 ? 80 : 0),
-        comment: `${grade.title}。${grade.comment}`,
-        detail: `現金 ${yuan(cash)} 元 · ${held} · 總資產 ${yuan(worth)} 元`,
-        headline: grade.stars === 3 ? "過關" : "再試試看",
-        pnl,
+        stars: done.grade.stars,
+        points: done.grade.stars * 220 + (done.grade.stars === 3 ? 80 : 0),
+        comment: `${done.grade.title}。${done.grade.comment}`,
+        detail: `現金 ${yuan(sim.cash)} 元 · ${held} · 總資產 ${yuan(done.worth)} 元`,
+        headline: done.grade.stars === 3 ? "過關" : "再試試看",
+        pnl: done.pnl,
         wrongSteps: [],
+        journal: sim.journal,
       });
       return;
     }
     setDayIndex((value) => value + 1);
-    setMoved(false);
     setNote("");
     setPhase("choose");
   }
@@ -629,7 +631,7 @@ function MultiSimRunner({
       <Speech
         name={buddyName}
         img={buddyImg}
-        text={phase === "intro" ? beats[Math.min(beat, beats.length - 1)] : phase === "choose" ? day.coach : day.lesson}
+        text={phase === "intro" ? beats[Math.min(beat, beats.length - 1)] : phase === "review" ? day.lesson : day.coach}
       />
       <div className="sticker mt-3 p-4">
         <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -681,7 +683,7 @@ function MultiSimRunner({
           ))}
           <div className="rounded-xl bg-bg px-2 py-2">
             <dt className="text-muted">現金</dt>
-            <dd className="font-black">{yuan(cash)} 元</dd>
+            <dd className="font-black">{yuan(sim.cash)} 元</dd>
           </div>
           <div className="rounded-xl bg-bg px-2 py-2">
             <dt className="text-muted">損益</dt>
@@ -698,23 +700,38 @@ function MultiSimRunner({
           </span>
         </p>
       </div>
-      {note && phase !== "intro" ? (
-        <p className="sticker mt-3 px-4 py-3 text-base font-bold leading-snug" role="status">
-          {note}
-        </p>
-      ) : null}
+      {note && phase !== "intro" && phase !== "reason" ? <StatusNote text={note} /> : null}
       {phase === "intro" ? (
         <button className="btn-main mt-3 w-full" onClick={begin}>
           {beat + 1 < beats.length ? "下一句" : "從第一天開始"}
         </button>
       ) : null}
+      {phase === "reason" && pending ? (
+        <ReasonPicker
+          action={pending.action}
+          options={pending.action === "buy" ? buyReasons : sellReasons}
+          seed={dayIndex * 3 + (pending.market === level.markets[0]?.id ? 1 : 2)}
+          onPick={(id) => act(pending.action, pending.market, id)}
+          onCancel={() => {
+            setPending(null);
+            setPhase("choose");
+          }}
+        />
+      ) : null}
       {phase === "choose" ? (
         <div className="mt-3 grid gap-2">
           {level.markets.map((market) => (
-            <button key={`buy-${market.id}`} className="choice" onClick={() => act("buy", market.id)}>
+            <button
+              key={`buy-${market.id}`}
+              className="choice"
+              onClick={() => ask("buy", market.id)}
+              disabled={sim.cash < day.markets[market.id].candle.c}
+            >
               買一點{market.short}
               <span className="mt-0.5 block text-base font-medium text-muted">
-                先用一半現金。一半不夠 1 份、但現金夠，就買 1 份
+                {sim.cash < day.markets[market.id].candle.c
+                  ? "現金不夠買 1 份了"
+                  : "先用一半現金。一半不夠 1 份、但現金夠，就買 1 份"}
               </span>
             </button>
           ))}
@@ -722,12 +739,25 @@ function MultiSimRunner({
             <button
               key={`sell-${market.id}`}
               className="choice"
-              onClick={() => act("sell", market.id)}
+              onClick={() => ask("sell", market.id)}
               disabled={(shares[market.id] ?? 0) <= 0}
             >
               賣掉一些{market.short}
               <span className="mt-0.5 block text-base font-medium text-muted">
                 {(shares[market.id] ?? 0) > 0 ? "賣掉大約一半；只剩 1 份就全部賣掉" : "現在沒有這個攤"}
+              </span>
+            </button>
+          ))}
+          {level.markets.map((market) => (
+            <button
+              key={`sellall-${market.id}`}
+              className="choice"
+              onClick={() => ask("sellAll", market.id)}
+              disabled={(shares[market.id] ?? 0) <= 0}
+            >
+              全部賣掉{market.short}
+              <span className="mt-0.5 block text-base font-medium text-muted">
+                {(shares[market.id] ?? 0) > 0 ? "一次把這個攤剩下的全部賣掉" : "現在沒有這個攤"}
               </span>
             </button>
           ))}
@@ -742,6 +772,147 @@ function MultiSimRunner({
           {dayIndex + 1 >= level.days.length ? "結算假錢" : "下一天"}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+function BudgetRunner({
+  level,
+  buddyName,
+  buddyImg,
+  muted,
+  onDone,
+}: {
+  level: BudgetLevel;
+  buddyName: string;
+  buddyImg: string;
+  muted: boolean;
+  onDone: (result: AttemptResult) => void;
+}) {
+  const { total, step, story, jars } = level.budget;
+  const [beat, setBeat] = useState(0);
+  const [phase, setPhase] = useState<"intro" | "plan">("intro");
+  const [alloc, setAlloc] = useState<Record<string, number>>(() => Object.fromEntries(jars.map((jar) => [jar.id, 0])));
+  const used = Object.values(alloc).reduce((sum, value) => sum + value, 0);
+  const left = total - used;
+  const goals = redEnvelopeGoals(alloc);
+
+  function change(id: string, delta: number) {
+    unlockAudio();
+    setAlloc((prev) => {
+      const next = Math.max(0, (prev[id] ?? 0) + delta);
+      const others = used - (prev[id] ?? 0);
+      if (others + next > total) return prev;
+      return { ...prev, [id]: next };
+    });
+  }
+
+  function finish() {
+    unlockAudio();
+    const grade = level.grade(alloc);
+    const year = redEnvelopeYear(alloc);
+    playTone(grade.stars >= 2 ? "ok" : "no", muted);
+    const parts = jars.map((jar) => `${jar.name} ${yuan(alloc[jar.id] ?? 0)} 元`).join(" · ");
+    onDone({
+      stars: grade.stars,
+      points: grade.stars * 220 + (grade.stars === 3 ? 80 : 0),
+      comment: `${grade.title}。${grade.comment}`,
+      detail: parts,
+      headline: grade.stars === 3 ? "過關" : "再試試看",
+      wrongSteps: [],
+      outlook: [
+        `存錢罐：${yuan(alloc.save ?? 0)} 元，一年後大約 ${yuan(year.save)} 元（這裡用每年多 2% 來算）。`,
+        (alloc.practice ?? 0) > 0
+          ? `練習罐：${yuan(alloc.practice ?? 0)} 元，一年後可能是 ${yuan(year.practiceGood)} 元（好年）、${yuan(year.practiceNormal)} 元（普通年），也可能只剩 ${yuan(year.practiceBad)} 元（壞年）。`
+          : "練習罐：這次沒有放錢，不會漲也不會跌。",
+        year.puzzle
+          ? `花用罐：買到 600 元的拼圖${year.pocket > 0 ? `，還剩 ${yuan(year.pocket)} 元可以慢慢用` : ""}。`
+          : `花用罐：${yuan(alloc.spend ?? 0)} 元，還不夠買 600 元的拼圖。`,
+        (alloc.share ?? 0) > 0 ? `分享罐：送出 ${yuan(alloc.share ?? 0)} 元的心意。` : "分享罐：這次是空的。",
+      ],
+    });
+  }
+
+  const goalRows: Array<[boolean, string]> = [
+    [goals.puzzle, "花用罐至少 600 元（買拼圖）"],
+    [goals.half, "存錢罐＋練習罐至少 1,500 元"],
+    [goals.careful, "練習罐不比存錢罐多"],
+    [goals.share, "分享罐至少 100 元"],
+  ];
+
+  return (
+    <div className="pop">
+      <Speech
+        name={buddyName}
+        img={buddyImg}
+        text={phase === "intro" ? story[Math.min(beat, story.length - 1)] : "一次加減 100 元。全部分完，才能按完成。"}
+      />
+      {phase === "intro" ? (
+        <button
+          className="btn-main mt-3 w-full"
+          onClick={() => {
+            unlockAudio();
+            if (beat + 1 < story.length) setBeat((value) => value + 1);
+            else setPhase("plan");
+          }}
+        >
+          {beat + 1 < story.length ? "下一句" : "開始分紅包"}
+        </button>
+      ) : (
+        <>
+          <div className="sticker mt-3 p-4">
+            <p className="text-center text-lg font-black" role="status" aria-live="polite">
+              紅包 {yuan(total)} 元 · 還沒分 <span className={left === 0 ? "text-down" : "text-maroon"}>{yuan(left)}</span> 元
+            </p>
+            <ul className="mt-3 grid gap-2">
+              {jars.map((jar) => (
+                <li key={jar.id} className="rounded-xl bg-bg px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-base font-black">{jar.name}</p>
+                      <p className="text-sm font-bold leading-snug text-muted">{jar.hint}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        className="btn-ghost min-h-11 px-3"
+                        aria-label={`${jar.name}少 ${step} 元`}
+                        disabled={(alloc[jar.id] ?? 0) <= 0}
+                        onClick={() => change(jar.id, -step)}
+                      >
+                        −
+                      </button>
+                      <span className="w-16 text-center text-base font-black">{yuan(alloc[jar.id] ?? 0)}</span>
+                      <button
+                        className="btn-ghost min-h-11 px-3"
+                        aria-label={`${jar.name}多 ${step} 元`}
+                        disabled={left < step}
+                        onClick={() => change(jar.id, step)}
+                      >
+                        ＋
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="sticker mt-3 p-4">
+            <p className="font-black text-maroon">目標檢查</p>
+            <ul className="mt-2 grid gap-1">
+              {goalRows.map(([ok, text]) => (
+                <li key={text} className={`flex items-start gap-2 text-base font-bold leading-snug ${ok ? "text-down" : "text-muted"}`}>
+                  <span aria-hidden className="w-4 shrink-0 font-black">{ok ? "✓" : "○"}</span>
+                  <span className="min-w-0 flex-1">{text}</span>
+                  <span className="shrink-0 text-sm font-black">{ok ? "做到了" : "還沒"}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <button className="btn-main mt-3 w-full" disabled={left !== 0} onClick={finish}>
+            {left === 0 ? "完成分配，看一年後" : `還有 ${yuan(left)} 元沒分完`}
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -798,6 +969,11 @@ export function ResultScreen({
             這關沒有選擇題。星星看你有沒有做到這關要學的事，不看賺賠。做到會顯示「過關」，還沒做到會顯示「再試試看」。
           </p>
         ) : null}
+        {result.outlook?.length ? (
+          <p className="mt-2 font-bold leading-snug">
+            這關沒有選擇題。星星看你的分配有沒有做到四個目標。全部做到會顯示「過關」。
+          </p>
+        ) : null}
         {review ? (
           <p className="mt-2 font-bold leading-snug">錯題複習不加學分。總學分仍是每一關最好的一次加起來。</p>
         ) : (
@@ -809,6 +985,20 @@ export function ResultScreen({
           <p className="mt-2 text-muted">還沒賣掉的股票，用最後一天的收盤價算進總資產。這仍是假錢。</p>
         ) : null}
       </div>
+      {result.outlook?.length ? (
+        <div className="sticker p-4 text-base">
+          <p className="font-black text-maroon">一年後可能的樣子</p>
+          <ul className="mt-2 grid gap-2">
+            {result.outlook.map((line) => (
+              <li key={line} className="font-bold leading-snug">
+                · {line}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm font-bold text-muted">數字是為了好懂而簡化的，真實的利息和漲跌會不一樣。仍是假錢。</p>
+        </div>
+      ) : null}
+      {result.journal !== undefined ? <JournalReview journal={result.journal} /> : null}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t-[3px] border-ink bg-bg px-4 py-3">
         <div className="mx-auto grid max-w-xl gap-2 sm:grid-cols-2">
           {nextOpen && next ? (
@@ -836,5 +1026,36 @@ export function ResultScreen({
         </div>
       </div>
     </section>
+  );
+}
+
+function JournalReview({ journal }: { journal: ReasonEntry[] }) {
+  const good = journal.filter((entry) => entry.ok).length;
+  return (
+    <div className="sticker p-4 text-base">
+      <p className="font-black text-maroon">交易筆記回顧</p>
+      {journal.length === 0 ? (
+        <p className="mt-2 font-bold leading-snug">這次沒有買賣，筆記本是空的。先看看，也是一種決定。</p>
+      ) : (
+        <>
+          <p className="mt-1 font-bold text-muted">
+            {journal.length} 次買賣裡，有 {good} 次的理由跟圖對得上。
+          </p>
+          <ul className="mt-2 grid gap-2">
+            {journal.map((entry, index) => (
+              <li key={`${entry.day}-${index}`} className={`rounded-xl border-2 px-3 py-2 ${entry.ok ? "note-good" : "note-bad"}`}>
+                <p className="font-black leading-snug">
+                  <span aria-hidden className="mr-1">{entry.ok ? "✓" : "✗"}</span>
+                  第 {entry.day + 1} 天 · {entry.action === "buy" ? "買" : "賣"}
+                  {entry.market ?? ""}：「{entry.label}」
+                  <span className="ml-1">{entry.ok ? "（有根據）" : "（再想想）"}</span>
+                </p>
+                <p className="mt-0.5 font-bold leading-snug">{entry.feedback}</p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }

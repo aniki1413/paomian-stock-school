@@ -113,34 +113,14 @@ function sellPhrase(input: SimGradeInput) {
   return "part" as const;
 }
 
+/** 甜甜果汁的休息日（第 3、6、9 天）：綠 K、柱子變矮。 */
+export const JUICE_REST_DAYS = [2, 5, 8];
+
 export function gradeJuice(input: SimGradeInput): Grade {
   const gain = input.equity / input.start;
-  const dumpedDip = input.actions[2] === "sell";
-  const sold = sellPhrase(input);
-  const dip =
-    !dumpedDip
-      ? ""
-      : sold === "all"
-        ? "第三天你把股票全部賣掉了。"
-        : "第三天你只賣掉一部分，還沒有全部出清。";
-  if (gain >= 1.08) {
-    return {
-      stars: 3,
-      title: "跟上漲勢",
-      comment: dumpedDip
-        ? `${dip}後來的上漲還是有跟上。價跌但量變小，常常只是休息，不一定要出清。`
-        : "甜甜果汁整體往上。你沒有被中間那根小綠 K 嚇跑，這就是價跌量縮時可以先抱著看看。",
-    };
-  }
-  if (gain >= 1.01) {
-    return {
-      stars: 2,
-      title: "有甜到一點",
-      comment: dumpedDip
-        ? `${dip}有賺到一些，但休息那天賣出後，少吃到後面那截。`
-        : "有賺到一些。上漲的路上會休息，休息時成交量常常變小，不一定要全部賣掉。",
-    };
-  }
+  const exits = input.fullExit ?? [];
+  const dumpedOnRest = JUICE_REST_DAYS.some((day) => input.actions[day] === "sell" && exits[day] === true);
+  const dumpText = "你在休息日把股票全部賣掉，少吃到後面的上漲。價跌但量縮，常常只是休息。";
   if (input.buyCount === 0) {
     return {
       stars: 1,
@@ -148,15 +128,31 @@ export function gradeJuice(input: SimGradeInput): Grade {
       comment: "這段故事整體是上漲。你都沒有買，也很安全，但也會錯過果汁店漲上去。可以試著先買一點點。",
     };
   }
+  if (gain >= 1.1 && !dumpedOnRest) {
+    return {
+      stars: 3,
+      title: "跟上漲勢",
+      comment: "甜甜果汁整體往上。休息日那幾根小綠 K 沒有把你嚇跑，這就是價跌量縮時可以先抱著看看。",
+    };
+  }
+  if (gain >= 1.03) {
+    return {
+      stars: 2,
+      title: "有甜到一點",
+      comment: dumpedOnRest ? dumpText : "有賺到一些。上漲的路上會休息，休息時成交量常常變小，不一定要全部賣掉。",
+    };
+  }
+  const sold = sellPhrase(input);
+  const restTip = "休息日（第 3、6、9 天）綠 K 但柱子矮，常常只是休息，不要全賣光。";
   return {
     stars: 1,
     title: "果汁跑掉了",
     comment:
       sold === "all"
-        ? "你把買過的股票全部賣掉了。第三天是綠 K，但柱子比較矮，那一下全部賣光，會錯過後面的上漲。"
+        ? `你把買過的股票全部賣掉了。${restTip}`
         : sold === "part"
-          ? "你有賣掉一部分，手上還留著一些。綠 K 但柱子變矮時，常常只是休息。"
-          : "你有買，而且沒有賣。這段如果沒跟上漲勢，可以再看中間那根小綠 K，它常常只是休息。",
+          ? `你有賣掉一部分，手上還留著一些。${restTip}`
+          : `這段如果沒跟上漲勢，可以再看看那幾根小綠 K。${restTip}`,
   };
 }
 
@@ -202,7 +198,7 @@ export function gradeMarble(input: SimGradeInput): Grade {
   const cashLeft = input.cashLeft;
   const cashThin =
     input.buyCount > 0 && sold === "none" && cashLeft !== undefined && cashLeft <= input.start * 0.3;
-  if (busy <= 2 && gain >= 0.97 && !roundTrip) {
+  if (busy <= 3 && gain >= 0.97 && !roundTrip) {
     return {
       stars: 3,
       title: "彈珠看久一點",
@@ -213,7 +209,7 @@ export function gradeMarble(input: SimGradeInput): Grade {
           : "價錢在小區間跳、看不出明確的方向。你只買沒有賣，沒有進進出出。",
     };
   }
-  if (busy <= 2 && gain >= 0.97 && roundTrip) {
+  if (busy <= 3 && gain >= 0.97 && roundTrip) {
     return {
       stars: 3,
       title: "彈珠看久一點",
@@ -254,41 +250,40 @@ export function gradeMarble(input: SimGradeInput): Grade {
   };
 }
 
+const BREAKFAST_TIP = "不要一次把錢全部買完。";
+
 export function gradeMaBreakfast(input: SimGradeInput): Grade {
   const grade = gradeBreakfastPath(input);
   if (input.minCash === undefined || input.minCash >= input.start * 0.3) return grade;
-  const tip = "不要一次把錢全部買完。";
-  if (grade.title === "跟著路線走") {
-    return {
-      stars: 2,
-      title: "有上車，但錢放太滿",
-      comment: grade.comment.startsWith(tip) ? grade.comment : `${tip}${grade.comment}`,
-    };
+  if (grade.stars === 3) {
+    return { stars: 2, title: "有上車，但錢放太滿", comment: `${grade.comment}${BREAKFAST_TIP}` };
   }
   return {
-    stars: grade.stars === 3 ? 2 : grade.stars,
+    stars: grade.stars,
     title: grade.title,
-    comment: grade.comment.includes(tip) ? grade.comment : `${grade.comment}${tip}`,
+    comment: grade.comment.includes(BREAKFAST_TIP) ? grade.comment : `${grade.comment}${BREAKFAST_TIP}`,
   };
 }
 
 function gradeBreakfastPath(input: SimGradeInput): Grade {
   const t = input.equity / input.start;
-  const boughtEarly = input.actions.slice(0, 3).includes("buy");
-  const soldOnRest = input.actions[4] === "sell";
-  const soldOnCross = input.actions[2] === "sell";
   if (input.buyCount === 0) {
     return {
       stars: 1,
       title: "車推走了",
-      comment: "早餐車後面這段整體往上。一直觀望很安全，也可以在收盤站上均線、路線轉強時，試著先買一點點。",
+      comment: "早餐車後面這段有漲也有跌。一直觀望很安全，也可以在收盤站上均線、路線轉強時，試著先買一點點，轉弱時再離開。",
     };
   }
-  if (boughtEarly && !soldOnRest && !soldOnCross && t >= 1) {
+  const boughtEarly = input.actions.slice(0, 3).includes("buy");
+  const soldOnCross = input.actions[2] === "sell";
+  const soldOnRest = input.actions[4] === "sell";
+  const leftOnWeak = input.actions[7] === "sell" || input.actions[8] === "sell";
+  if (boughtEarly && !soldOnCross && !soldOnRest && leftOnWeak && t >= 1.03) {
     return {
       stars: 3,
       title: "跟著路線走",
-      comment: "你在路線轉強的時候有上車，第五天那根小綠 K 也沒有把你嚇跑。收盤還在五日線上面時，休息不一定要全部賣掉。",
+      comment:
+        "你在路線轉強時上車，第五天那根小綠 K 沒有把你嚇跑；第八天大綠 K 收盤跌到五日線下面，你又懂得先減碼離開。這就是跟著路線走。提示，不是保證。",
     };
   }
   if (t >= 1) {
@@ -296,31 +291,42 @@ function gradeBreakfastPath(input: SimGradeInput): Grade {
       stars: 2,
       title: "有吃到蛋餅",
       comment:
-        soldOnRest || soldOnCross
-          ? "有賺到一些，可是在交叉或休息的那天賣掉，會少吃後面那截。提示轉強時，可以先抱著看看。"
-          : "有跟上一部分。路線轉強時愈早練習買一點，愈容易吃到蛋餅的香味。",
+        soldOnCross || soldOnRest
+          ? "有賺到一些，可是在交叉或休息的那天賣掉，少吃了後面那一截。第八天跌破五日線再離開，會更漂亮。"
+          : !leftOnWeak
+            ? "有賺到，但第八、九天跌到五日線下面時沒有減碼，賺的差一點又吐回去。"
+            : "有跟上一部分。路線轉強時愈早練習買一點，愈容易吃到蛋餅的香味。",
+    };
+  }
+  const firstBuy = input.actions.indexOf("buy");
+  if (firstBuy >= 5) {
+    return {
+      stars: 1,
+      title: "追高被套",
+      comment: "第七天最熱鬧才買，後面三天一路往下。看到熱鬧就買，容易買在最高。",
     };
   }
   return {
     stars: 1,
-    title: "路線還在，人先下車了",
-    comment: "這段故事後面是往上的。如果在小休息或剛交叉時就把假錢賣光，容易錯過早餐車往前推。下次可以多按「先看看」。",
+    title: "轉弱時沒出場",
+    comment: "一路拿到最後。第八天大綠 K 配大量、收盤跌到五日線下面，是提醒，可以先賣一部分。拿到最後，賺的又吐回去。",
   };
 }
 
+/** 貼紙小攤：第 6 天（index 5）收盤 8.4 跌破停損 8.5。 */
+export const STICKER_BREAK_DAY = 5;
+
 export function gradeStickerStall(input: SimGradeInput): Grade {
-  const buysAfterBreak = input.actions.slice(3).includes("buy");
-  // 第 4 天（index 3）收盤跌破 8.5：那天結束時手上已經沒有股票，才算照約定離開。
-  // 只看 fullExit[3]，避免「還沒買之前本來就 0 份」被誤算成已經離開。
   const exits = input.fullExit ?? [];
-  const leftInTime = input.sellCount > 0 && exits[3] === true;
-  const followed = input.buyCount > 0 && !buysAfterBreak && leftInTime;
-  if (followed) {
+  const buysAfterBreak = input.actions.slice(STICKER_BREAK_DAY).includes("buy");
+  // 跌破那天結束時手上已經沒有股票，才算照約定離開。
+  const leftInTime = input.sellCount > 0 && exits[STICKER_BREAK_DAY] === true;
+  if (input.buyCount > 0 && leftInTime && !buysAfterBreak) {
+    const lead = input.equity >= input.start ? "你照約定收下甜頭，守住了假錢。" : "你照約定離開，小虧比大虧好。";
     return {
       stars: 3,
       title: "說好就照著做",
-      comment:
-        "你照約定離開，小虧比大虧好。停損 8.5、停利 12 是出發前就說好的。跌破以後沒有再加碼，假錢的傷被停在比較小的地方。這仍是假錢，不是保證每次都這樣。",
+      comment: `${lead}停損 8.5、停利 12 是出發前就說好的。跌破以後沒有再加碼，假錢的傷被停在比較小的地方。這仍是假錢，不是保證每次都這樣。`,
     };
   }
   if (input.buyCount === 0) {
@@ -335,7 +341,7 @@ export function gradeStickerStall(input: SimGradeInput): Grade {
       stars: 1,
       title: "跌破還加碼",
       comment:
-        "價格已經跌破 8.5 還繼續買，小傷容易變大傷。照約定離開的人，虧得比一直抱著、或跌破還加碼的人少。下次看到停損就按「全部賣掉」。",
+        "第六天已經跌破 8.5 還繼續買，小傷容易變大傷。照約定離開的人，虧得比一直抱著、或跌破還加碼的人少。下次看到停損就按「全部賣掉」。",
     };
   }
   if (input.sellCount === 0) {
@@ -345,7 +351,7 @@ export function gradeStickerStall(input: SimGradeInput): Grade {
       comment: "一路拿到最後都沒有離開，跌破 8.5 之後還在往下。照約定在跌破時全部賣掉，虧得會少一截。小虧比大虧好。",
     };
   }
-  const leftLate = (input.fullExit ?? []).slice(4).some(Boolean);
+  const leftLate = exits.slice(STICKER_BREAK_DAY + 1).some(Boolean);
   return {
     stars: 2,
     title: "有用到離開的方法",
@@ -365,7 +371,7 @@ export function gradeWeekendMarket(input: SimGradeInput): Grade {
 }
 
 function withMarketEnding(grade: Grade): Grade {
-  const ending = "你已經把小學堂的新關卡走完一輪了。";
+  const ending = "分散投資這章走完了，下一章「股利」在等你。";
   if (grade.comment.includes(ending)) return grade;
   return { ...grade, comment: `${grade.comment}${ending}` };
 }
@@ -422,4 +428,95 @@ function gradeWeekendBody(
     title: "籃子還有點斜",
     comment: "分散不是為了追今天最亮的那個攤。下次可以在變天前一邊買一點、一邊留一點現金。",
   };
+}
+
+/** 豆花舖除息：第 5 天（index 4）除息。 */
+export const TOFU_EX_DAY = 4;
+
+export function gradeTofuDividend(input: SimGradeInput): Grade {
+  const got = input.dividendCash ?? 0;
+  if (input.buyCount === 0) {
+    return {
+      stars: 1,
+      title: "還沒當股東",
+      comment: "這關想練的是領股利。一股都沒有，就領不到。可以在除息前先買一點點，當一次小小股東。",
+    };
+  }
+  if (input.heldIntoDividend) {
+    if (input.actions[TOFU_EX_DAY] === "sell") {
+      return {
+        stars: 2,
+        title: "被除息嚇到",
+        comment: `你領到 ${yuan(got)} 元股利，可是除息那天看到價錢變低就賣了。價錢少掉的部分，其實已經變成股利放進現金，不用急著跑。`,
+      };
+    }
+    return {
+      stars: 3,
+      title: "領到股利的股東",
+      comment: `你在除息前就是股東，領到 ${yuan(got)} 元股利。除息那天價錢變低，你沒有被嚇跑。這次剛好有填息，真實世界不一定會填回來。`,
+    };
+  }
+  const firstBuy = input.actions.indexOf("buy");
+  if (firstBuy >= 0 && firstBuy < TOFU_EX_DAY) {
+    return {
+      stars: 2,
+      title: "提早下車",
+      comment: "你在除息前就把股票賣光了，這次的股利沒有領到。想領股利，第四天收盤時要還拿著。",
+    };
+  }
+  return {
+    stars: 2,
+    title: "晚了一步",
+    comment: "你是在除息以後才買，這次的股利領不到。想領股利，最晚要在除息前一天收盤時拿著。",
+  };
+}
+
+/** 紅包分配挑戰的四個目標。 */
+export function redEnvelopeGoals(alloc: Record<string, number>) {
+  const save = alloc.save ?? 0;
+  const spend = alloc.spend ?? 0;
+  const share = alloc.share ?? 0;
+  const practice = alloc.practice ?? 0;
+  return {
+    puzzle: spend >= 600,
+    half: save + practice >= 1500,
+    careful: practice <= save,
+    share: share >= 100,
+  };
+}
+
+/** 一年後的樣子：存錢罐每年多 2%；練習罐好年 +10%、普通年 +3%、壞年 −15%。 */
+export function redEnvelopeYear(alloc: Record<string, number>) {
+  const save = alloc.save ?? 0;
+  const practice = alloc.practice ?? 0;
+  const spend = alloc.spend ?? 0;
+  return {
+    save: Math.round(save * 1.02),
+    practiceGood: Math.round(practice * 1.1),
+    practiceNormal: Math.round(practice * 1.03),
+    practiceBad: Math.round(practice * 0.85),
+    puzzle: spend >= 600,
+    pocket: Math.max(0, spend - 600),
+  };
+}
+
+export function gradeRedEnvelope(alloc: Record<string, number>): Grade {
+  const goals = redEnvelopeGoals(alloc);
+  const met = Object.values(goals).filter(Boolean).length;
+  const missing: string[] = [];
+  if (!goals.puzzle) missing.push("拼圖要 600 元，花用罐不夠，這次買不到。");
+  if (!goals.half) missing.push("存錢罐加練習罐不到 1,500 元，開學要用的錢可能不夠。");
+  if (!goals.careful) missing.push("練習罐比存錢罐多，假錢練習會上上下下，放太多會晃得很厲害。");
+  if (!goals.share) missing.push("分享罐空空的，放一點點給身邊的人也很好。");
+  if (met === 4) {
+    return {
+      stars: 3,
+      title: "紅包分得剛剛好",
+      comment: "拼圖買得到，一半以上留下來，練習罐沒有放太滿，也記得分享。這就是先想目標、再分錢。",
+    };
+  }
+  if (met === 3) {
+    return { stars: 2, title: "差一點點", comment: `大部分目標都做到了。${missing.join("")}` };
+  }
+  return { stars: 1, title: "再分一次看看", comment: `先把目標一個一個對好。${missing.join("")}` };
 }

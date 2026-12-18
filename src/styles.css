@@ -137,6 +137,23 @@
     animation: pop 280ms ease;
   }
 
+  /* 講話的角色：每換一句話晃兩下。 */
+  .talk {
+    transform-origin: 50% 100%;
+    animation: talk 520ms ease-in-out 2;
+  }
+
+  .note-good {
+    border-color: var(--color-maroon);
+    background: #fbe9e4;
+  }
+
+  .note-bad {
+    border-color: var(--color-muted);
+    border-style: dashed;
+    background: var(--color-cream);
+  }
+
   .shake {
     animation: shake 320ms ease;
   }
@@ -158,6 +175,19 @@
   }
   100% {
     transform: scale(1);
+  }
+}
+
+@keyframes talk {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-4deg) translateY(-2px);
+  }
+  70% {
+    transform: rotate(3deg);
   }
 }
 
@@ -193,9 +223,17 @@
   .pop,
   .shake,
   .star-in,
+  .talk,
   .btn-main,
   .choice {
     animation: none !important;
     transition: none !important;
+  }
+
+  /* 不動的時候，用框線提示「現在是這個角色在說話」。 */
+  .talk {
+    outline: 3px solid var(--color-maroon);
+    outline-offset: 2px;
+    border-radius: 0.75rem;
   }
 }
