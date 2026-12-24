@@ -158,22 +158,36 @@ export function renderInstallPageHtml(template, { host, url } = {}) {
 /** Home-screen name for this app. Host slugs stay on the install tutorial only. */
 export const PWA_DISPLAY_NAME = "泡麵家親子股海";
 
-export function renderWebManifest(_hostHeader) {
+export function normalizePublicBase(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value || value === "/") return "/";
+  const withLeading = value.startsWith("/") ? value : `/${value}`;
+  return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
+}
+
+export function withPublicBase(path, base = "/") {
+  const prefix = normalizePublicBase(base);
+  const stripped = String(path ?? "").replace(/^\//, "");
+  return `${prefix}${stripped}`;
+}
+
+export function renderWebManifest(_hostHeader, base = "/") {
   const name = PWA_DISPLAY_NAME;
+  const publicBase = normalizePublicBase(base);
   return JSON.stringify(
     {
       name,
       short_name: name,
       lang: "zh-TW",
-      id: "/",
-      start_url: "/",
-      scope: "/",
+      id: publicBase,
+      start_url: publicBase,
+      scope: publicBase,
       display: "standalone",
       background_color: "#F6D2AE",
       theme_color: "#F6D2AE",
       icons: [
         {
-          src: "/__grok/icon-180.png",
+          src: withPublicBase("/__grok/icon-180.png", publicBase),
           sizes: "180x180",
           type: "image/png",
         },
@@ -184,12 +198,14 @@ export function renderWebManifest(_hostHeader) {
   );
 }
 
-export function grokPwaHeadTags(appName = DEFAULT_APP_NAME) {
+export function grokPwaHeadTags(appName = DEFAULT_APP_NAME, base = "/") {
+  const manifestHref = withPublicBase("/__grok/manifest.webmanifest", base);
+  const iconHref = withPublicBase("/__grok/icon-180.png", base);
   return [
     // Standalone display comes from the manifest ("display": "standalone");
     // the legacy *-web-app-capable metas it replaces are deliberately absent.
-    ["manifest", '<link rel="manifest" href="/__grok/manifest.webmanifest">'],
-    ["apple-touch-icon", '<link rel="apple-touch-icon" href="/__grok/icon-180.png">'],
+    ["manifest", `<link rel="manifest" href="${manifestHref}">`],
+    ["apple-touch-icon", `<link rel="apple-touch-icon" href="${iconHref}">`],
     [
       "apple-mobile-web-app-title",
       `<meta name="apple-mobile-web-app-title" content="${escapeHtml(appName)}">`,
@@ -437,21 +453,22 @@ export function normalizeHeadContext(ctx = {}) {
     host: ctx.host ?? "",
     cwd,
     site,
+    base: ctx.base ?? process.env.VITE_BASE_PATH ?? "/",
   };
 }
 
 export function injectGrokPwaHead(html, ctx = {}) {
   if (typeof html !== "string") return html;
-  const { site, projectId, creator, creatorId, host, cwd } = normalizeHeadContext(ctx);
+  const { site, projectId, creator, creatorId, host, cwd, base } = normalizeHeadContext(ctx);
   const documentTitle = titleFromDocument(html);
   const appName = resolveOgTitle(site, ctx.appName ?? DEFAULT_APP_NAME, host, documentTitle);
   let next = stripShareMetaTags(html);
   if (!readGrokExtensionsEnabled()) next = stripGrokExtensionsScript(next);
 
-  const missing = grokPwaHeadTags(appName)
+  const missing = grokPwaHeadTags(appName, base)
     .filter(([key]) => {
-      if (key === "manifest") return !next.includes('href="/__grok/manifest.webmanifest"');
-      if (key === "apple-touch-icon") return !next.includes('href="/__grok/icon-180.png"');
+      if (key === "manifest") return !next.includes("__grok/manifest.webmanifest");
+      if (key === "apple-touch-icon") return !next.includes("__grok/icon-180.png");
       return !next.includes(`name="${key}"`);
     })
     .map(([, tag]) => tag);

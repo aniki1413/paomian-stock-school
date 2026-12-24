@@ -9,6 +9,7 @@ import { LevelScreen, ResultScreen } from "./level-play";
 import { MapScreen, type Screen } from "./screens";
 import { MAX_STARS, playableMisses, reviewLevel } from "./review";
 import type { SaveV1 } from "./types";
+import { publicUrl } from "../lib/public-url";
 
 export function Game() {
   const [save, setSave] = useState<SaveV1>(emptySave);
@@ -78,7 +79,7 @@ export function Game() {
           key={`${screen.id}-${screen.attempt}`}
           level={levelById(screen.id)}
           buddyName={buddy.name}
-          buddyImg={buddy.img}
+          buddyImg={publicUrl(buddy.img)}
           muted={save.muted}
           onExit={() => setScreen({ name: "map" })}
           onDone={(result) => {
@@ -93,7 +94,7 @@ export function Game() {
           key={`review-${screen.attempt}`}
           level={reviewLevel(save)}
           buddyName={buddy.name}
-          buddyImg={buddy.img}
+          buddyImg={publicUrl(buddy.img)}
           muted={save.muted}
           onExit={() => setScreen({ name: "map" })}
           onDone={(result) => {
@@ -148,7 +149,7 @@ function Title({ save, onStart }: { save: SaveV1; onStart: () => void }) {
     <section className="grid min-h-dvh grid-rows-[auto_1fr] md:grid-cols-2 md:grid-rows-1">
       <div className="flex items-end justify-center bg-bg md:min-h-dvh">
         <img
-          src="/family.jpg"
+          src={publicUrl("/family.jpg")}
           width={1200}
           height={444}
           fetchPriority="high"
@@ -181,6 +182,14 @@ function Title({ save, onStart }: { save: SaveV1; onStart: () => void }) {
           </div>
           <p className="mt-6 max-w-sm text-sm leading-relaxed text-muted">
             台灣股市習慣紅漲、綠跌。這裡的錢都是假的，學會看圖，不是叫你現在去買股票。
+          </p>
+          <p className="mt-8 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-muted">
+            <a className="underline" href={publicUrl("/web-privacy.html")}>
+              隱私權政策
+            </a>
+            <a className="underline" href={publicUrl("/web-support.html")}>
+              使用支援
+            </a>
           </p>
         </div>
       </div>
