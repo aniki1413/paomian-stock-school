@@ -57,19 +57,8 @@ export type SponsorConfig = {
 };
 
 export const sponsorConfig: SponsorConfig = {
-  cadence: { kind: "daily" },
+  // 站規：關閉外部網站連結。贊助閘與外部網址都不放進遊戲。
+  cadence: { kind: "off" },
   order: "round",
-  ads: [
-    {
-      id: "demo-stall",
-      sponsor: "贊助商",
-      title: "泡麵把拔自肥廣告",
-      body: "傳送口會連接到泡麵的粉絲專頁，可以點贊追蹤，不定時會更新車源以及我們家的影片，跟車輛相關的服務都有喔。",
-      notice: "這裡的錢是假的。廣告也不可以叫人去買股票、借錢，或賭博。",
-      image: "/family.jpg",
-      seconds: 5,
-      link: "https://www.facebook.com/aniki1313",
-      linkLabel: "泡mi中古車傳送入口",
-    },
-  ],
+  ads: [],
 };

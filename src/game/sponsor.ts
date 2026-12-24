@@ -105,6 +105,7 @@ export function writeSponsorMemory(memory: SponsorMemory) {
 
 /** 按下開始時呼叫。要推播就回傳廣告；?adtest=1 不寫入推播紀錄。 */
 export function offerSponsor(search: string, now = new Date()): SponsorAd | null {
+  if (sponsorConfig.cadence.kind === "off" || sponsorConfig.ads.length === 0) return null;
   const force = new URLSearchParams(search).get("adtest") === "1";
   const memory = readSponsorMemory();
   const decision = decideSponsor({ config: sponsorConfig, memory, now, force });

@@ -3,6 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { xGameBannerMeta } from "@/lib/og/share-host";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { NativeExternalLinks } from "@/lib/native-external-links";
+import { publicUrl } from "@/lib/public-url";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "泡麵家族股市小學堂";
@@ -23,14 +24,14 @@ export const Route = createRootRoute({
         ...(xBanner ? [xBanner] : []),
       ],
       links: [
-        { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+        { rel: "icon", type: "image/svg+xml", href: publicUrl("/favicon.svg") },
         { rel: "stylesheet", href: appCss },
         {
           rel: "stylesheet",
           href: "https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap",
         },
-        { rel: "manifest", href: "/__grok/manifest.webmanifest" },
-        { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
+        { rel: "manifest", href: publicUrl("/__grok/manifest.webmanifest") },
+        { rel: "apple-touch-icon", href: publicUrl("/__grok/icon-180.png") },
       ],
     };
   },

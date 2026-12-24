@@ -13,8 +13,10 @@ export declare function renderInstallPageHtml(
   template: string,
   context?: { host?: string | null; url?: string | null },
 ): string;
-export declare function renderWebManifest(hostHeader: string | null | undefined): string;
-export declare function grokPwaHeadTags(appName?: string): Array<[string, string]>;
+export declare function normalizePublicBase(raw?: string | null): string;
+export declare function withPublicBase(path: string, base?: string): string;
+export declare function renderWebManifest(hostHeader: string | null | undefined, base?: string): string;
+export declare function grokPwaHeadTags(appName?: string, base?: string): Array<[string, string]>;
 export declare const GROK_EXTENSIONS_SCRIPT_SRC: string;
 export declare function readGrokProjectId(): string;
 export declare function readGrokExtensionsEnabled(): boolean;
@@ -41,6 +43,7 @@ export type GrokHeadContext = {
   host?: string | null;
   cwd?: string;
   site?: OgSite;
+  base?: string;
 };
 
 export declare function readOgSite(cwd?: string): OgSite;

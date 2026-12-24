@@ -143,18 +143,30 @@ function authPopupPlugin(): Plugin {
 }
 
 /**
- * Store builds (`npm run build:native`) emit a static client shell for
- * Capacitor. The default `npm run build` stays the Vercel/Nitro server build
- * the hosted site uses.
+ * Store builds (`npm run build:native`) and GitHub Pages (`npm run build:pages`)
+ * emit a static client shell. The default `npm run build` stays the
+ * Vercel/Nitro server build the hosted site uses.
  */
-function nativeCapacitorBuild(): boolean {
-  return process.env.CAPACITOR_BUILD === "1";
+function staticClientBuild(): boolean {
+  return process.env.CAPACITOR_BUILD === "1" || process.env.GITHUB_PAGES === "1";
+}
+
+/** GitHub Pages project sites live under `/<repo>/`; native and `dev` stay at `/`. */
+function resolveViteBase(): string {
+  if (process.env.CAPACITOR_BUILD === "1" && process.env.GITHUB_PAGES !== "1") {
+    return "/";
+  }
+  const raw = (process.env.VITE_BASE_PATH ?? "").trim();
+  if (!raw || raw === "/") return "/";
+  const withLeading = raw.startsWith("/") ? raw : `/${raw}`;
+  return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
 }
 
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
 export default defineConfig(({ command, isPreview }) => ({
+  base: resolveViteBase(),
   server: {
     host: "0.0.0.0",
     port: 8080,
@@ -176,7 +188,7 @@ export default defineConfig(({ command, isPreview }) => ({
     grokPwaPlugin(),
     tailwindcss(),
     tanstackStart(
-      nativeCapacitorBuild()
+      staticClientBuild()
         ? {
             spa: {
               enabled: true,
@@ -188,7 +200,7 @@ export default defineConfig(({ command, isPreview }) => ({
           }
         : undefined,
     ),
-    ...((command === "build" || isPreview) && !nativeCapacitorBuild()
+    ...((command === "build" || isPreview) && !staticClientBuild()
       ? [
           nitro({
             preset: "vercel",

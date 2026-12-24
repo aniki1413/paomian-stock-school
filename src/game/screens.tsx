@@ -6,6 +6,7 @@ import { chapterOpen, levelOpen, sumPoints, sumStars } from "./save";
 import { newYearSeason } from "./season";
 import { MAX_STARS, playableMisses } from "./review";
 import type { BuddyId, SaveV1 } from "./types";
+import { publicUrl } from "../lib/public-url";
 
 
 export type Headline = "過關" | "再練一次" | "再試試看";
@@ -70,7 +71,7 @@ export function MapScreen({
       </header>
 
       <div className="sticker flex items-center gap-3 p-3">
-        <img src={buddy.img} alt="" className="size-16 object-contain" />
+        <img src={publicUrl(buddy.img)} alt="" className="size-16 object-contain" />
         <div>
           <p className="text-xs font-black text-maroon">學伴 · {buddy.role}</p>
           <p className="text-lg font-black">{buddy.name}</p>
@@ -95,7 +96,7 @@ export function MapScreen({
                 selected ? "border-ink bg-cream shadow-[3px_3px_0_var(--color-ink)]" : "border-transparent"
               }`}
             >
-              <img src={item.img} alt="" className="size-14 object-contain" />
+              <img src={publicUrl(item.img)} alt="" className="size-14 object-contain" />
               <span className="mt-1 text-sm font-black">{item.name}</span>
             </button>
           );

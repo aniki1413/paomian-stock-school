@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SponsorAd } from "../config/sponsors";
+import { publicUrl } from "../lib/public-url";
 import { safeHttpUrl, videoEmbed } from "./sponsor";
 
 export function SponsorGate({
@@ -48,7 +49,7 @@ function Offer({ ad, onOpen, onSkip }: { ad: SponsorAd; onOpen: () => void; onSk
       aria-labelledby="sponsor-offer-title"
     >
       <div className="flex items-end gap-2">
-        <img src="/characters/dad.png" alt="" className="h-28 w-24 shrink-0 object-contain object-bottom" />
+        <img src={publicUrl("/characters/dad.png")} alt="" className="h-28 w-24 shrink-0 object-contain object-bottom" />
         <div className="min-w-0 flex-1">
           <p className="text-base font-black text-maroon">泡麵</p>
           <p id="sponsor-offer-title" className="text-base font-bold leading-snug">
@@ -146,7 +147,7 @@ function Player({ ad, onDone }: { ad: SponsorAd; onDone: () => void }) {
         </div>
         <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-3">
           <div className="mt-3 flex items-end gap-2">
-            <img src="/characters/dad.png" alt="" className="h-24 w-20 shrink-0 object-contain object-bottom" />
+            <img src={publicUrl("/characters/dad.png")} alt="" className="h-24 w-20 shrink-0 object-contain object-bottom" />
             <div className="min-w-0">
               <p className="text-base font-black leading-snug text-maroon">泡麵 · {ad.sponsor}</p>
               <h2 id="sponsor-play-title" className="break-words text-xl font-black leading-snug">
@@ -155,7 +156,7 @@ function Player({ ad, onDone }: { ad: SponsorAd; onDone: () => void }) {
             </div>
           </div>
           {ad.image ? (
-            <img src={ad.image} alt="" className="mt-3 max-h-40 w-full rounded-xl border-2 border-ink object-contain" />
+            <img src={publicUrl(ad.image)} alt="" className="mt-3 max-h-40 w-full rounded-xl border-2 border-ink object-contain" />
           ) : null}
           <p className="mt-3 break-words text-base font-bold leading-relaxed">{ad.body}</p>
           {ad.notice ? (
