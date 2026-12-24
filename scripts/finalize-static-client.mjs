@@ -6,7 +6,7 @@
  * - copy `index.html` to `404.html` so GitHub Pages reloads stay in the SPA
  * - drop `.nojekyll` so `__grok/` is published
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderWebManifest } from "./grok-pwa-shared.mjs";
@@ -35,6 +35,14 @@ writeFileSync(join(clientDir, "__grok/manifest.webmanifest"), `${renderWebManife
 writeFileSync(join(clientDir, ".nojekyll"), "");
 
 if (pages) {
+  // App Store 1.1.0 still ships public/privacy.html and public/support.html.
+  // Those files stay in the repo, but Pages must not publish the old Facebook
+  // and grok.me URLs. The web cover links to web-privacy.html / web-support.html.
+  for (const name of ["privacy.html", "support.html"]) {
+    const stale = join(clientDir, name);
+    if (existsSync(stale)) unlinkSync(stale);
+  }
+
   // Unknown paths on GitHub Pages serve this file. Send the browser back to
   // the project root so a reload never lands on the router "Not Found" view.
   writeFileSync(
